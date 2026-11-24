@@ -64,7 +64,10 @@ final class ChatRemote: ObservableObject {
       style.textContent = '.__tvnav-focus { outline: 4px solid #fff !important; ' +
         'outline-offset: 2px !important; border-radius: 6px !important; ' +
         'box-shadow: 0 0 0 8px rgba(0, 0, 0, 0.8), 0 0 18px 8px rgba(255, 255, 255, 0.9) !important; ' +
-        'position: relative; z-index: 1000; }';
+        'z-index: 1000; } ' +
+        // Lifted above its neighbours only if static: forcing relative would
+        // pull an absolutely positioned element out of place.
+        '.__tvnav-lift { position: relative !important; }';
       (document.head || document.documentElement).appendChild(style);
       var selector = 'button, a[href], [role="button"], [role="checkbox"], [role="menuitem"], ' +
         'input[type="checkbox"], input[type="radio"], summary';
@@ -83,11 +86,39 @@ final class ChatRemote: ObservableObject {
         function on(hit) { return !!hit && (el === hit || el.contains(hit) || hit.contains(el)); }
         return on(document.elementFromPoint(cx, cy)) || on(document.elementFromPoint(cx * z, cy * z));
       }
+      // A labelled checkbox (Twitch's settings toggles are an invisible input
+      // over a drawn switch) is navigated as its whole row, label included:
+      // the outline shows on something visible, the row lines up with the
+      // full-width buttons around it, and Select clicks the input.
+      var toggles = 'input[type="checkbox"], input[type="radio"]';
+      function unit(el) {
+        if (el.tagName !== 'INPUT' || !/^(checkbox|radio)$/.test(el.type)) return el;
+        var l = (el.labels && el.labels[0]) || el.closest('label');
+        var row = el;
+        if (l) while (row && !row.contains(l)) row = row.parentElement;
+        // Not a container shared with other toggles (a label column beside
+        // a switch column): each toggle stays its own stop.
+        if (!l || !row || row === document.body || row.querySelectorAll(toggles).length > 1) return el;
+        row.__tvnavInput = el;
+        return row;
+      }
+      // The row's input, re-found if the page swapped the node.
+      function inputOf(el) {
+        var i = el && el.__tvnavInput;
+        if (i && !i.isConnected) i = el.__tvnavInput = el.querySelector(toggles);
+        return i;
+      }
       // Not the message list (role=log): every username there is a button.
       function candidates() {
-        return Array.prototype.filter.call(document.querySelectorAll(selector), function (el) {
-          return !el.closest('[role="log"]') && visible(el);
+        var out = [];
+        Array.prototype.forEach.call(document.querySelectorAll(selector), function (el) {
+          if (el.closest('[role="log"]')) return;
+          var u = unit(el);
+          // A hidden input under a drawn switch can fail the hit test itself.
+          if (!visible(el) && (u === el || !visible(u))) return;
+          if (out.indexOf(u) < 0) out.push(u);
         });
+        return out;
       }
       function center(el) {
         var r = el.getBoundingClientRect();
@@ -96,13 +127,19 @@ final class ChatRemote: ObservableObject {
       function label(el) {
         if (!el) return '';
         var t = el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent || el.tagName;
-        return t.replace(/\\s+/g, ' ').trim().slice(0, 60);
+        t = t.replace(/\\s+/g, ' ').trim().slice(0, 60);
+        var input = inputOf(el);
+        return input ? t + (input.checked ? ' (on)' : ' (off)') : t;
       }
       function info() { return label(cur); }
       function set(el) {
-        if (cur) cur.classList.remove('__tvnav-focus');
+        if (cur) cur.classList.remove('__tvnav-focus', '__tvnav-lift');
         cur = el;
-        if (el) { el.classList.add('__tvnav-focus'); el.scrollIntoView({ block: 'nearest' }); }
+        if (el) {
+          el.classList.add('__tvnav-focus');
+          if (getComputedStyle(el).position === 'static') el.classList.add('__tvnav-lift');
+          el.scrollIntoView({ block: 'nearest' });
+        }
         return info();
       }
       // The button went away (a dismissed prompt): pick another.
@@ -134,7 +171,7 @@ final class ChatRemote: ObservableObject {
       function select() {
         if (!cur) return start();
         var el = cur;
-        el.click();
+        (inputOf(el) || el).click();
         // The click may remove the button (a dismissed prompt); move on.
         return el.isConnected && visible(el) ? set(el) : start();
       }
