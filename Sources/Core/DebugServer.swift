@@ -2,7 +2,6 @@
 import Foundation
 import Network
 import UIKit
-import WebKit
 import os
 
 private let log = Logger(subsystem: "com.agartner.streamlink", category: "DebugServer")
@@ -110,7 +109,7 @@ final class DebugServer {
     }
 
     var app: AppHooks?
-    private weak var webView: WKWebView?
+    private weak var scriptTarget: DebugScriptTarget?
     private var listener: NWListener?
     private var lines: [String] = []
     private let maxLines = 2000
@@ -139,6 +138,8 @@ final class DebugServer {
                     case .ready:
                         log.notice("listening on port \(Self.port.rawValue)")
                         if !Self.loopbackOnly {
+                            // Readable off-device from the prefs plist (devicectl copy from).
+                            UserDefaults.standard.set(Self.addresses, forKey: "debug_server_addresses")
                             // Shows up in `devicectl ... process launch --console`.
                             print("[debug-server] http://\(Self.addresses.first ?? "<device-ip>"):\(Self.port.rawValue) " +
                                   "X-Debug-Token: \(Self.token)")
@@ -161,6 +162,7 @@ final class DebugServer {
     func stop() {
         listener?.cancel()
         listener = nil
+        UserDefaults.standard.removeObject(forKey: "debug_server_addresses")
     }
 
     var isRunning: Bool { listener != nil }
@@ -183,13 +185,12 @@ final class DebugServer {
         return result.sorted { ($0.name == "en0" ? 0 : 1) < ($1.name == "en0" ? 0 : 1) }.map(\.ip)
     }
 
-    /// Point `/eval` at the chat `webView`.
-    func attach(_ webView: WKWebView) {
-        self.webView = webView
-        if #available(iOS 16.4, *) { webView.isInspectable = true }
+    /// Point `/eval` at the chat web view.
+    func attach(_ target: DebugScriptTarget) {
+        scriptTarget = target
     }
 
-    var webViewURL: String? { webView?.url?.absoluteString }
+    var webViewURL: String? { scriptTarget?.debugURL }
 
     func append(_ line: String) {
         lines.append(line)
@@ -251,6 +252,7 @@ final class DebugServer {
     POST /action/<name>         JSON args body; names listed in /state "actions"
     GET  /screenshot            PNG of the key window
     POST /eval                  body: async JS function body, run in the chat webview
+                                (tvOS: a plain synchronous function body)
     GET|DELETE /log             chat console + app events
 
     """
@@ -269,11 +271,13 @@ final class DebugServer {
         let path = request.path.split(separator: "?", maxSplits: 1).first.map(String.init) ?? request.path
         switch (request.method, path) {
         case ("POST", "/eval"):
-            guard let webView else { return respond(conn, 503, "no chat webview (open a Twitch stream)\n") }
-            webView.callAsyncJavaScript(request.body, arguments: [:], in: nil, in: .page) { [weak self] result in
-                switch result {
-                case .success(let value): self?.respond(conn, 200, Self.describe(value) + "\n")
-                case .failure(let error): self?.respond(conn, 500, "\((error as NSError).userInfo["WKJavaScriptExceptionMessage"] ?? error.localizedDescription)\n")
+            guard let scriptTarget else { return respond(conn, 503, "no chat webview (open a Twitch stream)\n") }
+            scriptTarget.debugEvaluate(request.body) { [weak self] result in
+                Task { @MainActor in
+                    switch result {
+                    case .success(let value): self?.respond(conn, 200, Self.describe(value) + "\n")
+                    case .failure(let error): self?.respond(conn, 500, "\(error.localizedDescription)\n")
+                    }
                 }
             }
         case ("GET", "/state"):
@@ -359,15 +363,6 @@ final class DebugServer {
     private func respond(_ conn: NWConnection, _ status: Int, _ payload: Data, contentType: String) {
         let head = "HTTP/1.1 \(status) \(status == 200 ? "OK" : "Error")\r\nContent-Type: \(contentType)\r\nContent-Length: \(payload.count)\r\nConnection: close\r\n\r\n"
         conn.send(content: Data(head.utf8) + payload, completion: .contentProcessed { _ in conn.cancel() })
-    }
-}
-
-/// Receives the console hook's messages.
-final class DebugLogHandler: NSObject, WKScriptMessageHandler {
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        let line = String(format: "%.3f %@", Date().timeIntervalSince1970, "\(message.body)")
-        print("[webview] \(line)")   // shows up in `devicectl ... launch --console`
-        Task { @MainActor in DebugServer.shared.append(line) }
     }
 }
 #endif

@@ -6,7 +6,7 @@ private let log = Logger(subsystem: "com.agartner.streamlink", category: "WebVie
 
 /// A WKWebView backed by the shared persistent cookie store, so a Twitch login
 /// performed in any instance (chat or the dedicated login page) persists and its
-/// `auth-token` cookie is available to `TwitchAuth`.
+/// `auth-token` cookie is available to `WebKitTwitchAuth`.
 struct WebView: UIViewRepresentable {
     let url: URL
     /// Load BetterTTV (emotes, chat enhancements) into Twitch pages.
@@ -22,7 +22,7 @@ struct WebView: UIViewRepresentable {
         config.applicationNameForUserAgent = TwitchAPI.safariApplicationName   // same "Safari" as our API calls
         if betterTTV {
             config.userContentController.addUserScript(WKUserScript(
-                source: Self.betterTTVLoaderJS, injectionTime: .atDocumentEnd,
+                source: ChatScripts.betterTTVLoader, injectionTime: .atDocumentEnd,
                 forMainFrameOnly: true))
         }
         if fixedViewport {
@@ -84,7 +84,10 @@ struct WebView: UIViewRepresentable {
         #if DEBUG
         // Chat only: the login sheet's webview would steal the target and then
         // go away when the sheet closes.
-        if DebugServer.enabled, fixedViewport { DebugServer.shared.attach(webView) }
+        if DebugServer.enabled, fixedViewport {
+            DebugServer.shared.attach(webView)
+            if #available(iOS 16.4, *) { webView.isInspectable = true }
+        }
         #endif
         webView.load(URLRequest(url: url))
         return webView
@@ -97,18 +100,6 @@ struct WebView: UIViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
-
-    /// The BetterTTV userscript's loader: pull the hosted production build into
-    /// Twitch pages (it keeps itself up to date, like the browser extension).
-    private static let betterTTVLoaderJS = """
-    (function () {
-      if (!/(^|\\.)twitch\\.tv$/.test(location.hostname) || window.__bttvInjected) return;
-      window.__bttvInjected = true;
-      var script = document.createElement('script');
-      script.src = 'https://cdn.betterttv.net/betterttv.js';
-      (document.head || document.documentElement).appendChild(script);
-    })();
-    """
 
     /// Popups anchored to the chat input (the emote picker) live in its
     /// `z-index: 1` layer, so overlays in the message list — drop/sub banners,

@@ -1,5 +1,4 @@
 import Foundation
-import WebKit
 
 /// Twitch's web GQL API and its usher playlist service, called the way
 /// Streamlink's Twitch plugin does: a playback access token from GQL, then the
@@ -60,19 +59,12 @@ enum TwitchAPI {
 
     @MainActor private static var userAgentTask: Task<String, Never>?
 
-    /// Safari's user agent on this device. Read from WebKit, since it freezes
-    /// the OS version in it (iOS 26 reports e.g. `iPhone OS 18_7`).
+    /// Safari's user agent on this device, from `Services.current.userAgent`;
+    /// computed once.
     @MainActor static func userAgent() async -> String {
         if userAgentTask == nil {
-            userAgentTask = Task { @MainActor in
-                let config = WKWebViewConfiguration()
-                config.applicationNameForUserAgent = safariApplicationName
-                let webView = WKWebView(frame: .zero, configuration: config)
-                if let ua = try? await webView.evaluateJavaScript("navigator.userAgent") as? String { return ua }
-                let v = ProcessInfo.processInfo.operatingSystemVersion
-                return "Mozilla/5.0 (iPhone; CPU iPhone OS \(v.majorVersion)_\(v.minorVersion) like Mac OS X) " +
-                    "AppleWebKit/605.1.15 (KHTML, like Gecko) \(safariApplicationName)"
-            }
+            let provider = Services.current.userAgent
+            userAgentTask = Task { @MainActor in await provider.userAgent() }
         }
         return await userAgentTask!.value
     }

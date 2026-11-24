@@ -94,7 +94,7 @@ final class StreamController: ObservableObject {
 
     /// Resolve `url`'s streams, with the Twitch auth token if there is one.
     private func resolveStreams(_ url: String) async throws -> ResolvedStreams {
-        let token = url.lowercased().contains("twitch.tv") ? await TwitchAuth.token() : nil
+        let token = url.lowercased().contains("twitch.tv") ? await Services.current.auth.token() : nil
         return try await ResolvedStreams.resolve(url, twitchAuth: token)
     }
 

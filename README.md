@@ -104,7 +104,13 @@ project.yml            XcodeGen project spec
 catalyst.yml           Mac Catalyst variant of the spec (make mac)
 Makefile               build orchestration
 scripts/run-sim.sh     boot / install / launch / smoke on the simulator
-Sources/App/           SwiftUI app, stream resolution (TwitchAPI, StreamResolver), AVPlayer
+Sources/Core/          shared: stream resolution (TwitchAPI, StreamResolver), AVPlayer model,
+                       Services interfaces, debug server, smoke test
+Sources/App/           iOS SwiftUI app
+Sources/WebKit/        WKWebView chat, Twitch login, Safari user agent (iOS app)
+Sources/NoWeb/         no web engine (StreamlinkNoWeb target)
+Sources/TV/            tvOS app; chat in the private UIWebView, driven with the remote
+scripts/make-tv-icons.swift  tvOS icon + Top Shelf images from the iOS icon
 ```
 
 ## Notes / limitations

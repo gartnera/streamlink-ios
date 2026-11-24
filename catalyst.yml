@@ -1,5 +1,5 @@
 # Mac Catalyst variant of project.yml, used by `make mac`. Kept separate so the
-# main project stays iOS-only. Catalyst builds can be ad-hoc signed, so the
+# main project's iOS targets don't build for Catalyst. Catalyst builds can be ad-hoc signed, so the
 # result runs on any Mac without a provisioning profile.
 include:
   - project.yml

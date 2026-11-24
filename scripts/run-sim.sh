@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Boot a simulator, install the built app, and launch it.
 # Usage: run-sim.sh <SIM_NAME> <BUNDLE_ID> <DERIVED_DIR> [SMOKE_URL]
+# APP=<path to .app> overrides the default (the iOS Simulator Debug build).
 set -euo pipefail
 
 SIM_NAME="${1:?simulator name}"
@@ -8,14 +9,18 @@ BUNDLE="${2:?bundle id}"
 DERIVED="${3:?derived data dir}"
 SMOKE_URL="${4:-}"
 
-APP="$DERIVED/Build/Products/Debug-iphonesimulator/Streamlink.app"
+APP="${APP:-$DERIVED/Build/Products/Debug-iphonesimulator/Streamlink.app}"
 [ -d "$APP" ] || { echo "App not found at $APP (run 'make build')" >&2; exit 1; }
 
 log() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 
-# Resolve a device UDID for the requested name.
-UDID="$(xcrun simctl list devices available | awk -v n="$SIM_NAME" -F'[()]' '
-  $0 ~ n" \\(" { print $2; exit }')"
+# Resolve a device UDID for the exact name (names can contain parentheses,
+# e.g. "Apple TV 4K (4th generation)", so no regex matching).
+UDID="$(xcrun simctl list devices available | awk -v n="$SIM_NAME (" '
+  { sub(/^ +/, "") }
+  substr($0, 1, length(n)) == n && match(substr($0, length(n) + 1), /^[0-9A-F-]+\)/) {
+    print substr($0, length(n) + 1, RLENGTH - 1); exit
+  }')"
 [ -n "$UDID" ] || { echo "No available simulator named '$SIM_NAME'" >&2; exit 1; }
 log "Simulator: $SIM_NAME ($UDID)"
 

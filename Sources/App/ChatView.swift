@@ -9,8 +9,8 @@ struct ChatView: View {
 
     var body: some View {
         Group {
-            if let url {
-                WebView(url: url, betterTTV: betterTTV, fixedViewport: true)
+            if let url, let chat = Services.current.chat {
+                chat.chatView(url: url, betterTTV: betterTTV)
             } else {
                 placeholder
             }
@@ -24,7 +24,7 @@ struct ChatView: View {
             Image(systemName: "bubble.left.and.bubble.right")
                 .font(.largeTitle)
                 .foregroundStyle(.secondary)
-            Text("Chat unavailable for this stream")
+            Text(Services.current.chat == nil ? "This build has no chat" : "Chat unavailable for this stream")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

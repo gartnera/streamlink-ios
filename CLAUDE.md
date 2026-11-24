@@ -12,13 +12,14 @@ Every change goes through these steps in order. Don't skip ahead.
      (`rm "$(xcrun simctl get_app_container booted com.agartner.streamlink data)/Documents/smoke_result.json"`),
      or the script may print a stale file from a previous run.
    - App internals (state, navigation, chat JS, logs): launch with
-     `--debug-server` and use the HTTP API in `Sources/App/DebugServer.swift`.
+     `--debug-server` and use the HTTP API in `Sources/Core/DebugServer.swift`.
    - Driving the UI (tree, tap, type, drag, screenshot): the `xcui-http` CLI
      (installed; source in `~/workspace/github.com/gartnera/xcui-http`).
      `xcui-http start --app com.agartner.streamlink [-- --debug-server]`, then
      `xcui-http tree`, `tap`, `type`, …, and `xcui-http stop` when done.
      `xcui-http help` lists every command.
-   - When adding behavior, extend the smoke test in `ContentView.maybeRunSmokeTest`
+   - When adding behavior, extend the smoke test in `SmokeTest.runIfRequested`
+     (`Sources/Core/SmokeTest.swift`, shared by the iOS and tvOS apps)
      to record something that proves it works.
    - Don't drive the Simulator with synthetic mouse clicks; it takes over the
      user's cursor.

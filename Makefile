@@ -5,17 +5,25 @@
 #   make run         boot a simulator, install, and launch the app
 #   make smoke       headless resolve test against a public HLS stream
 #   make mac         ad-hoc signed Mac Catalyst Release build, zipped for any Mac
+#   make noweb       build the iOS app without a web engine (no chat/login)
+#   make tv-build    build the tvOS app for the Apple TV Simulator
+#   make tv-run      boot the Apple TV Simulator, install, and launch
+#   make tv-smoke    headless resolve + playback test in the Apple TV Simulator
+#   make tv-deploy   build, install and launch on an Apple TV:
+#                      make tv-deploy TVID=<device id> TEAM=<team id> [TV_CONFIG=Debug]
 #
 # Override the simulator with:  make run SIM="iPhone 17 Pro"
 
 SIM     ?= iPhone 17
+TV_SIM  ?= Apple TV 4K (4th generation)
+TV_CONFIG ?= Release
 SCHEME  ?= Streamlink
 PROJECT ?= Streamlink.xcodeproj
 BUNDLE  ?= com.agartner.streamlink
 DERIVED ?= build
 SMOKE_URL ?= hls://https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
 
-.PHONY: all project build run smoke mac clean distclean
+.PHONY: all project build run smoke mac noweb tv-build tv-run tv-smoke tv-deploy clean distclean
 
 all: project build
 
@@ -49,11 +57,46 @@ mac:
 	  -configuration Release -destination 'generic/platform=macOS,variant=Mac Catalyst' \
 	  -derivedDataPath $(DERIVED)/catalyst \
 	  CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-	  INFOPLIST_FILE=$(CURDIR)/Generated/Info.plist \
+	  INFOPLIST_FILE=$(CURDIR)/Generated/Streamlink-Info.plist \
 	  build
 	rm -f $(DERIVED)/Streamlink-mac.zip
 	cd $(dir $(MAC_APP)) && zip -qry $(CURDIR)/$(DERIVED)/Streamlink-mac.zip Streamlink.app
 	@echo "Zip: $(DERIVED)/Streamlink-mac.zip"
+
+noweb:
+	xcodebuild -project $(PROJECT) -scheme StreamlinkNoWeb \
+	  -configuration Debug -sdk iphonesimulator \
+	  -destination 'platform=iOS Simulator,name=$(SIM)' \
+	  -derivedDataPath $(DERIVED)/noweb \
+	  CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO AD_HOC_CODE_SIGNING_ALLOWED=YES \
+	  build
+
+TV_SIM_APP = $(DERIVED)/Build/Products/Debug-appletvsimulator/Streamlink.app
+tv-build:
+	xcodebuild -project $(PROJECT) -scheme StreamlinkTV \
+	  -configuration Debug -sdk appletvsimulator \
+	  -destination 'platform=tvOS Simulator,name=$(TV_SIM)' \
+	  -derivedDataPath $(DERIVED) \
+	  CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO AD_HOC_CODE_SIGNING_ALLOWED=YES \
+	  build
+
+tv-run: tv-build
+	APP="$(TV_SIM_APP)" ./scripts/run-sim.sh "$(TV_SIM)" "$(BUNDLE)" "$(DERIVED)"
+
+tv-smoke: tv-build
+	APP="$(TV_SIM_APP)" ./scripts/run-sim.sh "$(TV_SIM)" "$(BUNDLE)" "$(DERIVED)" "$(SMOKE_URL)"
+
+# TVID from `xcrun devicectl list devices`. The team is passed here, never
+# committed (project.yml keeps it empty so anyone can sideload).
+tv-deploy:
+	@test -n "$(TVID)" -a -n "$(TEAM)" || { echo "usage: make tv-deploy TVID=<device id> TEAM=<team id>"; exit 1; }
+	xcodebuild -project $(PROJECT) -scheme StreamlinkTV \
+	  -configuration $(TV_CONFIG) -sdk appletvos -destination "id=$(TVID)" \
+	  -derivedDataPath $(DERIVED) DEVELOPMENT_TEAM=$(TEAM) -allowProvisioningUpdates \
+	  build
+	xcrun devicectl device install app --device "$(TVID)" \
+	  $(DERIVED)/Build/Products/$(TV_CONFIG)-appletvos/Streamlink.app
+	xcrun devicectl device process launch --device "$(TVID)" $(BUNDLE)
 
 clean:
 	rm -rf $(DERIVED)
