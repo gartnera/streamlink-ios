@@ -77,6 +77,7 @@ enum SmokeTest {
                 // the smoke test the chat web view).
                 out["chat_style"] = await DebugServer.shared.evaluateInChat("""
                     return { oled: !!document.getElementById('__oled'),
+                             minimal_hidden: document.querySelectorAll('[data-tvmin]').length,
                              theme_dark: document.documentElement.classList.contains('tw-root--theme-dark'),
                              body_background: getComputedStyle(document.body).backgroundColor }
                     """) ?? NSNull()

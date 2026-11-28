@@ -110,6 +110,7 @@ private struct LegacyWebChatView: UIViewRepresentable {
     @AppStorage(LegacyWebChat.scaleKey) private var scale = LegacyWebChat.defaultScale
     @AppStorage(LegacyWebChat.oledKey) private var oled = true
     @AppStorage(LegacyWebChat.minimalKey) private var minimal = false
+    @Environment(\.chatInteracting) private var interacting
 
     /// The current settings, read by page loads (which outlive one update).
     final class Coordinator {
@@ -125,13 +126,18 @@ private struct LegacyWebChatView: UIViewRepresentable {
         var minimal: Bool
     }
 
+    /// Minimal chat is lifted while the remote is driving the page.
+    private var style: PageStyle {
+        PageStyle(scale: scale, oled: oled, minimal: minimal && !interacting)
+    }
+
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> UIView {
         guard let web = LegacyWebView.make() else { return UIView() }
         remote?.web = web
         let coordinator = context.coordinator
-        coordinator.style = PageStyle(scale: scale, oled: oled, minimal: minimal)
+        coordinator.style = style
         coordinator.betterTTV = betterTTV
         web.onFinishLoad = { [weak web, coordinator] in
             guard let web else { return }
@@ -149,24 +155,31 @@ private struct LegacyWebChatView: UIViewRepresentable {
     func updateUIView(_ view: UIView, context: Context) {
         guard let web = view as? LegacyWebView else { return }
         let coordinator = context.coordinator
-        coordinator.style = PageStyle(scale: scale, oled: oled, minimal: minimal)
+        coordinator.style = style
         coordinator.betterTTV = betterTTV   // applies from the next page load
         if web.currentURL != url {
             coordinator.applied = nil
             web.load(url)
-        } else if coordinator.applied != nil, coordinator.applied != coordinator.style {
-            // Only on a settings change: this runs on every player update.
-            Self.applyPageStyle(web, coordinator.style)
+        } else if let applied = coordinator.applied, applied != coordinator.style {
+            // Only on a change (settings, chat focus): this runs on every player update.
+            Self.applyPageStyle(web, coordinator.style, over: applied)
             coordinator.applied = coordinator.style
+            // The navigator may have looked before the buttons were un-hidden.
+            // After this view update: refresh publishes the hint's label.
+            if !coordinator.style.minimal { DispatchQueue.main.async { [remote] in remote?.refresh() } }
         }
     }
 
     /// CSS zoom on the root, so the page lays out at column width / scale,
     /// and (per the setting) pure black backgrounds for OLED TVs.
-    private static func applyPageStyle(_ web: LegacyWebView, _ style: PageStyle) {
+    /// Zoom and OLED every time (cheap, and restores what a Twitch re-render
+    /// dropped); minimal only when it changed (nil `old`: a fresh page).
+    private static func applyPageStyle(_ web: LegacyWebView, _ style: PageStyle, over old: PageStyle? = nil) {
         web.evaluate("document.documentElement.style.zoom = '\(style.scale)'")
         web.evaluate(style.oled ? ChatScripts.oledBlack : ChatScripts.oledBlackRemove)
-        web.evaluate("(window.__tvmin || (\(minimalJS)))(\(style.minimal))")
+        if style.minimal != old?.minimal {
+            web.evaluate("(window.__tvmin || (\(minimalJS)))(\(style.minimal))")
+        }
     }
 
     /// Minimal chat: only the message list. Walks up from it (role=log) and
@@ -200,7 +213,19 @@ private struct LegacyWebChatView: UIViewRepresentable {
         pending = true;
         setTimeout(apply, 250);
       }).observe(document.body, { childList: true, subtree: true });
-      return function (enable) { on = enable; apply(); };
+      // Back to the newest messages when turned on: the reflow can leave the
+      // log scrolled up (paused), with the "Chat paused" footer now hidden.
+      function toBottom() {
+        for (var e = document.querySelector('[role="log"]'); e && e !== document.body; e = e.parentElement) {
+          if (e.scrollHeight > e.clientHeight + 1) e.scrollTop = e.scrollHeight;
+        }
+      }
+      return function (enable) {
+        var was = on;
+        on = enable;
+        apply();
+        if (on && !was) setTimeout(toBottom, 50);
+      };
     })()
     """
 }

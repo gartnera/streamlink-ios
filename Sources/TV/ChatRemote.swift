@@ -37,6 +37,12 @@ final class ChatRemote: ObservableObject {
         run("move('\(direction.rawValue)')")
     }
 
+    /// Pick a button again if there's none (after the page un-hid them).
+    func refresh() {
+        guard active else { return }
+        run("refresh()")
+    }
+
     func select() {
         debugTrace("chat select")
         run("select()")
@@ -185,10 +191,21 @@ private struct ChatRemoteKey: EnvironmentKey {
     static let defaultValue: ChatRemote? = nil
 }
 
+private struct ChatInteractingKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     /// The remote driver the chat view registers its page with.
     var chatRemote: ChatRemote? {
         get { self[ChatRemoteKey.self] }
         set { self[ChatRemoteKey.self] = newValue }
+    }
+
+    /// Whether the remote is driving the chat. Minimal chat shows the full page
+    /// meanwhile, so its buttons (rules, settings, "chat paused") are reachable.
+    var chatInteracting: Bool {
+        get { self[ChatInteractingKey.self] }
+        set { self[ChatInteractingKey.self] = newValue }
     }
 }

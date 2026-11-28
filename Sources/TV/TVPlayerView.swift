@@ -39,14 +39,16 @@ struct TVPlayerScreen: View {
                 // The video is letterboxed in this box, so it stays on screen.
                 .offset(y: pixelShift ? CGFloat(PixelShift.pixels(at: context.date)) / displayScale : 0)
             }
+            // On the video beside the chat, not over the chat's own content.
+            .overlay(alignment: .topTrailing) { if chatFocused { chatHint } }
             if showChat, let url = controller.chatURL, let chat = Services.current.chat {
                 chat.chatView(url: url, betterTTV: betterTTV)
                     .environment(\.chatRemote, remote)
+                    .environment(\.chatInteracting, remote.active)
                     .overlay {
                         // The column itself shows that chat has focus.
                         if chatFocused { Rectangle().strokeBorder(.white.opacity(0.85), lineWidth: 6) }
                     }
-                    .overlay(alignment: .top) { if chatFocused { chatHint } }   // over the plain header, not buttons
                     .overlay { if !chatReleasing { chatFocusTarget } }
                     // 352 CSS px of chat (phone-width, which Twitch lays out fine), widened with the zoom.
                 .frame(width: (352 * chatScale).rounded())
@@ -97,7 +99,7 @@ struct TVPlayerScreen: View {
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
         .background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 12))
-        .padding(.top, 8)
+        .padding(.top, 60).padding(.trailing, 40)   // inside the TV-safe area (overscan)
         .allowsHitTesting(false)
     }
 
