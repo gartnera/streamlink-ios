@@ -76,6 +76,13 @@ enum SmokeTest {
             out["ok"] = false
             out["error"] = error.localizedDescription
         }
+        // Followed live channels as the Browse page shows them: null when not
+        // logged in (no section); sample data with `--mock-followed`.
+        await controller.refreshFollowed()
+        out["followed_live"] = controller.followedLive.map {
+            $0.map { ["login": $0.login, "viewers": $0.viewers, "game": $0.game as Any] }
+        } as Any
+        out["followed_error"] = controller.followedError as Any
         writeResult("smoke_result.json", out)
     }
 

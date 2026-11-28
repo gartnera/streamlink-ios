@@ -170,8 +170,8 @@ enum TwitchAPI {
         return json["data"] as? [String: Any] ?? [:]
     }
 
-    private static func gql(persisted operation: String, hash: String, variables: [String: Any],
-                            authToken: String?) async throws -> [String: Any] {
+    static func gql(persisted operation: String, hash: String, variables: [String: Any],
+                    authToken: String?) async throws -> [String: Any] {
         try await gql([
             "operationName": operation, "variables": variables,
             "extensions": ["persistedQuery": ["version": 1, "sha256Hash": hash]],

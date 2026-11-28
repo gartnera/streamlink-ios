@@ -46,7 +46,9 @@ struct ContentView: View {
         // otherwise shrink the GeometryReader); we inset the chat manually via
         // keyboardHeight, so this avoids double-counting and the webview overflow.
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .sheet(isPresented: $showDiagnostics) { DiagnosticsView() }
+        .sheet(isPresented: $showDiagnostics) {
+            DiagnosticsView(onAuthChange: { Task { await controller.refreshFollowed() } })
+        }
         .onChange(of: controller.player.hasStream) { hasStream in
             // Test hook: launch with `--mini` to show a new stream in the mini player.
             let mini = ProcessInfo.processInfo.arguments.contains("--mini")
@@ -315,6 +317,7 @@ struct ContentView: View {
     private static let debugActions = [
         "open {url, quality?}", "play {quality}", "stop", "retry", "mini", "full",
         "settings {show?}", "setting {key, value}", "save {url, name?}", "unsave {url}",
+        "refresh_followed",
     ]
 
     /// Expose navigation + state to `DebugServer`, and start it if enabled
@@ -345,7 +348,7 @@ struct ContentView: View {
             player["indicated_kbps"] = Int(ev.indicatedBitrate / 1000)
             player["stalls"] = ev.numberOfStalls
         }
-        let settingKeys = ["quick_quality", "twitch_low_latency", "auto_quality", "cap_720_on_cellular",
+        let settingKeys = ["quick_quality", "browse_tab", "twitch_low_latency", "auto_quality", "cap_720_on_cellular",
                            "audio_only_in_background", "audio_only_on_resume", "chat_betterttv"]
         return [
             "presentation": presentation == .full ? "full" : "mini",
@@ -358,6 +361,8 @@ struct ContentView: View {
             "chat_url": controller.chatURL?.absoluteString as Any,
             "chat_webview_url": DebugServer.shared.webViewURL as Any,
             "saved": controller.saved.map { ["name": $0.name, "url": $0.url] },
+            "followed_live": controller.followedLive.map { $0.map { ["login": $0.login, "viewers": $0.viewers] } } as Any,
+            "followed_error": controller.followedError as Any,
             "player": player,
             "settings": Dictionary(uniqueKeysWithValues: settingKeys.map {
                 ($0, UserDefaults.standard.object(forKey: $0) ?? NSNull())
@@ -402,6 +407,8 @@ struct ContentView: View {
                 throw DebugServer.ActionError("not saved: \(url)")
             }
             controller.remove(stream)
+        case "refresh_followed":
+            await controller.refreshFollowed()
         default:
             throw DebugServer.ActionError("unknown action \"\(name)\"; one of: \(Self.debugActions.joined(separator: ", "))")
         }
@@ -412,6 +419,8 @@ struct ContentView: View {
 /// The Settings sheet.
 struct DiagnosticsView: View {
     @Environment(\.dismiss) private var dismiss
+    /// Called once a login or logout has finished.
+    var onAuthChange: () -> Void = {}
     @State private var loggedIn = false
     @State private var showLogin = false
     private let services = Services.current
@@ -448,7 +457,10 @@ struct DiagnosticsView: View {
             }
             .task { loggedIn = await services.auth.isLoggedIn() }
             .sheet(isPresented: $showLogin, onDismiss: {
-                Task { loggedIn = await services.auth.isLoggedIn() }
+                Task {
+                    loggedIn = await services.auth.isLoggedIn()
+                    onAuthChange()
+                }
             }) {
                 services.auth.loginView()
             }
@@ -475,6 +487,7 @@ struct DiagnosticsView: View {
                     Task {
                         await services.auth.logout()
                         loggedIn = await services.auth.isLoggedIn()
+                        onAuthChange()
                     }
                 } label: {
                     Label("Log out", systemImage: "rectangle.portrait.and.arrow.right")

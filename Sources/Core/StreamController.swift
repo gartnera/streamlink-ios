@@ -26,6 +26,11 @@ final class StreamController: ObservableObject {
     @Published var status: String = ""
     @Published var busy = false
     @Published private(set) var saved: [SavedStream] = []
+    /// Followed Twitch channels live now; nil when not logged in (no section).
+    @Published private(set) var followedLive: [TwitchFollows.Channel]?
+    /// Why `followedLive` couldn't be refreshed, if the last try failed.
+    @Published private(set) var followedError: String?
+    @Published private(set) var followedLoading = false
 
     private let savedKey = "saved_streams_v1"
     private var cancellables = Set<AnyCancellable>()
@@ -59,7 +64,10 @@ final class StreamController: ObservableObject {
         }
         nc.addObserver(forName: UIApplication.willEnterForegroundNotification,
                        object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.handleEnterForeground() }
+            Task { @MainActor in
+                self?.handleEnterForeground()
+                await self?.refreshFollowed()
+            }
         }
     }
 
@@ -277,6 +285,52 @@ final class StreamController: ObservableObject {
             }
         }
         return nil
+    }
+
+    // MARK: - Followed channels
+
+    /// Bumped by each refresh; an older load that finishes late is dropped,
+    /// so a login change is never overwritten by the previous login's result.
+    private var followedGeneration = 0
+
+    /// Reload the followed live channels if logged in; clears them if not.
+    func refreshFollowed() async {
+        followedGeneration += 1
+        let generation = followedGeneration
+        #if DEBUG
+        // Test hook: `--mock-followed` shows sample channels without a login.
+        if ProcessInfo.processInfo.arguments.contains("--mock-followed") {
+            followedLive = TwitchFollows.mockChannels
+            followedLoading = false; followedError = nil
+            return
+        }
+        #endif
+        let token = await Services.current.auth.token()
+        guard generation == followedGeneration else { return }
+        guard let token else {
+            followedLive = nil; followedError = nil; followedLoading = false
+            return
+        }
+        // Show the section (with its spinner) from the first load on.
+        if followedLive == nil { followedLive = [] }
+        followedLoading = true
+        let result = await Result { try await TwitchFollows.live(authToken: token) }
+        guard generation == followedGeneration else { return }
+        followedLoading = false
+        switch result {
+        case .success(let live):
+            NSLog("[Streamlink] followed channels: %d live", live.count)
+            followedLive = live; followedError = nil
+        case .failure(let error as TwitchFollows.LoginExpired):
+            NSLog("[Streamlink] followed channels: login expired")
+            followedLive = []; followedError = error.localizedDescription
+        case .failure(let error) where (error as? URLError)?.code == .cancelled || error is CancellationError:
+            break   // e.g. the view's task went away; not worth an error
+        case .failure(let error):
+            NSLog("[Streamlink] followed channels: %@", String(describing: error))
+            // Network trouble: keep the last list and say why it's stale.
+            followedError = error.localizedDescription
+        }
     }
 
     // MARK: - Saved streams
