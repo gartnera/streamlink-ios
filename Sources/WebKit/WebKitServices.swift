@@ -59,7 +59,18 @@ struct WebKitUserAgent: UserAgentProviding {
 /// Twitch chat in a `WKWebView`, sharing the login's cookie store.
 struct WebKitChat: ChatProviding {
     func chatView(url: URL, betterTTV: Bool) -> AnyView {
-        AnyView(WebView(url: url, betterTTV: betterTTV, fixedViewport: true))
+        AnyView(WebKitChatView(url: url, betterTTV: betterTTV))
+    }
+}
+
+private struct WebKitChatView: View {
+    let url: URL
+    let betterTTV: Bool
+    @AppStorage(ChatSettings.oledKey) private var oled = false
+
+    var body: some View {
+        WebView(url: url, betterTTV: betterTTV, fixedViewport: true, oledBlack: oled)
+            .background(oled ? Color.black : Color.clear)
     }
 }
 

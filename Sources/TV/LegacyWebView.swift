@@ -160,7 +160,7 @@ private struct LegacyWebChatView: UIViewRepresentable {
     /// and (per the setting) pure black backgrounds for OLED TVs.
     private static func applyPageStyle(_ web: LegacyWebView, _ style: PageStyle) {
         web.evaluate("document.documentElement.style.zoom = '\(style.scale)'")
-        web.evaluate(style.oled ? oledBlackJS : "var s = document.getElementById('__oled'); if (s) s.remove();")
+        web.evaluate(style.oled ? ChatScripts.oledBlack : ChatScripts.oledBlackRemove)
         web.evaluate("(window.__tvmin || (\(minimalJS)))(\(style.minimal))")
     }
 
@@ -196,24 +196,6 @@ private struct LegacyWebChatView: UIViewRepresentable {
         setTimeout(apply, 250);
       }).observe(document.body, { childList: true, subtree: true });
       return function (enable) { on = enable; apply(); };
-    })()
-    """
-
-    /// Twitch's dark theme paints near-black greys through these variables.
-    /// Popups (`--color-background-float`) stay grey so they stand out.
-    private static let oledBlackJS = """
-    (function () {
-      if (document.getElementById('__oled')) return;
-      var style = document.createElement('style');
-      style.id = '__oled';
-      // On every element: theme sections (e.g. the chat's dark-theme section)
-      // redefine these variables, which would shadow an override on the root.
-      style.textContent = '* { --color-background-body: #000 !important; ' +
-        '--color-background-base: #000 !important; --color-background-alt: #000 !important; ' +
-        '--color-background-alt-2: #000 !important; } ' +
-        // .chat-room's dark grey is hard-coded, not from a variable.
-        'html, body, .chat-room { background: #000 !important; }';
-      (document.head || document.documentElement).appendChild(style);
     })()
     """
 }

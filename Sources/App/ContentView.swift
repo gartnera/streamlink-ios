@@ -349,7 +349,7 @@ struct ContentView: View {
             player["stalls"] = ev.numberOfStalls
         }
         let settingKeys = ["quick_quality", "browse_tab", "twitch_low_latency", "auto_quality", "cap_720_on_cellular",
-                           "audio_only_in_background", "audio_only_on_resume", "chat_betterttv"]
+                           "audio_only_in_background", "audio_only_on_resume", "chat_betterttv", ChatSettings.oledKey]
         return [
             "presentation": presentation == .full ? "full" : "mini",
             "settings_shown": showDiagnostics,
@@ -430,6 +430,7 @@ struct DiagnosticsView: View {
     @AppStorage("cap_720_on_cellular") private var cap720OnCellular = true
     @AppStorage("auto_quality") private var autoQuality = false
     @AppStorage("chat_betterttv") private var betterTTV = true
+    @AppStorage(ChatSettings.oledKey) private var oledChat = false
     #if DEBUG
     @AppStorage(DebugServer.settingKey) private var debugServer = false
     #endif
@@ -518,6 +519,8 @@ struct DiagnosticsView: View {
         Section("Chat") {
             SettingToggle("BetterTTV in chat", "BTTV/FFZ/7TV emotes, from cdn.betterttv.net.",
                           isOn: $betterTTV)
+            SettingToggle("OLED black background", "Pure black instead of Twitch's dark grey.",
+                          isOn: $oledChat)
         }
     }
 

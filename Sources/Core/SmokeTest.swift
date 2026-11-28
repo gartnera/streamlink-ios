@@ -15,6 +15,7 @@ enum SmokeTest {
         var out: [String: Any] = ["url": url, "quality": quality]
         out["platform"] = UIDevice.current.userInterfaceIdiom == .tv ? "tvOS" : "iOS"
         out["services"] = Services.current.name
+        out["muted"] = PlayerModel.launchMuted
         out["chat_available"] = Services.current.chat != nil
         out["normalized_samples"] = Dictionary(["xqc", " twitch.tv/xqc ", url]
             .map { ($0, StreamController.normalizedURL($0)) }, uniquingKeysWith: { a, _ in a })
@@ -66,6 +67,15 @@ enum SmokeTest {
                     out["stalls"] = ev.numberOfStalls
                 }
                 out["label"] = controller.displayName(for: controller.selectedQuality)
+                #if DEBUG
+                // The chat page's OLED style (with --debug-server, which hands
+                // the smoke test the chat web view).
+                out["chat_style"] = await DebugServer.shared.evaluateInChat("""
+                    return { oled: !!document.getElementById('__oled'),
+                             theme_dark: document.documentElement.classList.contains('tw-root--theme-dark'),
+                             body_background: getComputedStyle(document.body).backgroundColor }
+                    """) ?? NSNull()
+                #endif
                 let np = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
                 out["now_playing_title"] = np[MPMediaItemPropertyTitle] as Any
                 out["now_playing_artist"] = np[MPMediaItemPropertyArtist] as Any
@@ -117,6 +127,7 @@ enum SmokeTest {
         let asset = AVURLAsset(url: url, options: options)
         let item = AVPlayerItem(asset: asset)
         let probe = AVPlayer(playerItem: item)
+        probe.isMuted = PlayerModel.launchMuted
         probe.play()
         for _ in 0..<40 {
             if item.status == .failed {

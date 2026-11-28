@@ -14,6 +14,9 @@ struct WebView: UIViewRepresentable {
     /// Pin the page in place: for full-height layouts (Twitch popout chat) that
     /// scroll internally, so WebKit's own scroll view never needs to move.
     var fixedViewport = false
+    /// Pure black page backgrounds (`ChatScripts.oledBlack`), applied on
+    /// each load and whenever this changes.
+    var oledBlack = false
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -57,6 +60,8 @@ struct WebView: UIViewRepresentable {
         webView.isOpaque = false
         webView.scrollView.backgroundColor = .clear
         webView.uiDelegate = context.coordinator
+        webView.navigationDelegate = context.coordinator
+        context.coordinator.oledBlack = oledBlack
         if fixedViewport {
             // When the keyboard shows, WebKit scrolls its scroll view to reveal the
             // focused input and adds a keyboard-sized bottom inset — on top of the
@@ -96,6 +101,10 @@ struct WebView: UIViewRepresentable {
     func updateUIView(_ webView: WKWebView, context: Context) {
         if webView.url != url {
             webView.load(URLRequest(url: url))
+        }
+        if context.coordinator.oledBlack != oledBlack {
+            context.coordinator.oledBlack = oledBlack
+            context.coordinator.applyOLED(webView)
         }
     }
 
@@ -220,8 +229,23 @@ struct WebView: UIViewRepresentable {
     }, true);
     """
 
-    final class Coordinator: NSObject, WKUIDelegate {
+    final class Coordinator: NSObject, WKUIDelegate, WKNavigationDelegate {
         var offsetObservation: NSKeyValueObservation?
+        var oledBlack = false
+
+        func applyOLED(_ webView: WKWebView) {
+            webView.evaluateJavaScript(oledBlack ? ChatScripts.oledBlack : ChatScripts.oledBlackRemove)
+        }
+
+        // On commit, so the new page doesn't show grey until its subresources
+        // finish loading; again on finish, after the page has its head.
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            if oledBlack { applyOLED(webView) }
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            if oledBlack { applyOLED(webView) }
+        }
 
         /// Load target=_blank links (e.g. a login popup) in the same webview
         /// instead of silently dropping them.

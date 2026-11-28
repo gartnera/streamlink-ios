@@ -36,7 +36,7 @@ xcrun simctl install "$UDID" "$APP"
 
 if [ -n "$SMOKE_URL" ]; then
   log "Launching in smoke mode: $SMOKE_URL"
-  xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE" --smoke-url "$SMOKE_URL" || true
+  xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE" --muted --smoke-url "$SMOKE_URL" || true
   CONTAINER="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)"
   RESULT="$CONTAINER/Documents/smoke_result.json"
   log "Waiting for smoke result at $RESULT"

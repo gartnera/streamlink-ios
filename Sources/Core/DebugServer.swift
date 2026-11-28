@@ -192,6 +192,15 @@ final class DebugServer {
 
     var webViewURL: String? { scriptTarget?.debugURL }
 
+    /// Run a JS function body in the chat web view (as `/eval` does); nil
+    /// without one or on an error. For the smoke test.
+    func evaluateInChat(_ body: String) async -> Any? {
+        guard let scriptTarget else { return nil }
+        return await withCheckedContinuation { cont in
+            scriptTarget.debugEvaluate(body) { cont.resume(returning: try? $0.get()) }
+        }
+    }
+
     func append(_ line: String) {
         lines.append(line)
         if lines.count > maxLines { lines.removeFirst(lines.count - maxLines) }

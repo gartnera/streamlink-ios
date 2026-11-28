@@ -59,8 +59,13 @@ final class PlayerModel: ObservableObject {
 
     private lazy var nowPlaying = NowPlayingCenter(player: player)
 
+    /// `--muted`: no sound from any player, for Simulator test runs (whose
+    /// audio goes out of the Mac's speakers).
+    static let launchMuted = ProcessInfo.processInfo.arguments.contains("--muted")
+
     init() {
         player.allowsExternalPlayback = true
+        player.isMuted = Self.launchMuted
         rateObservation = player.observe(\.rate, options: [.new]) { [weak self] _, _ in
             self?.handleRateChange()
         }

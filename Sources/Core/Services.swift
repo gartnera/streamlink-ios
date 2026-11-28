@@ -65,6 +65,13 @@ protocol ChatProviding {
     @MainActor func chatView(url: URL, betterTTV: Bool) -> AnyView
 }
 
+/// iOS chat settings, read by the WebKit chat view and the iOS Settings sheet.
+/// tvOS has its own (`LegacyWebChat` keys, with TV defaults).
+enum ChatSettings {
+    /// Pure black chat background, for OLED phones (off by default).
+    static let oledKey = "chat_oled"
+}
+
 /// A web view the debug server's `/eval` can run JavaScript in (the chat).
 protocol DebugScriptTarget: AnyObject {
     var debugURL: String? { get }
