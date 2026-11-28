@@ -48,6 +48,7 @@ enum SmokeTest {
                                        adaptive: sel.name == "auto", lowLatency: lowLatency)
                 controller.playingURL = url
                 controller.refreshNowPlayingInfo(url: url, fallbackTitle: controller.nowPlayingTitle)
+                controller.startWatchReporter(url: url)
                 let pb = await probePlayback(sel)
                 out.merge(pb) { _, new in new }
                 out["qualities"] = controller.qualities
@@ -68,6 +69,11 @@ enum SmokeTest {
                     out["stalls"] = ev.numberOfStalls
                 }
                 out["label"] = controller.displayName(for: controller.selectedQuality)
+                // Opt-in Twitch watch events. Turn them on for a run with
+                // `-twitch_watch_events YES` and a Twitch URL; logged in and
+                // with `--watch-interval 5`, `sent` > 0 proves Twitch accepted
+                // one (HTTP 204). Otherwise the status shows why none was sent.
+                out["watch_events"] = controller.watchReporter.debugState
                 #if DEBUG
                 // Advertised to other devices for handoff: the stream playing.
                 out["handoff"] = Handoff.shared.debugState()

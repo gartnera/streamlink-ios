@@ -54,7 +54,10 @@ struct ContentView: View {
         // keyboardHeight, so this avoids double-counting and the webview overflow.
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .sheet(isPresented: $showDiagnostics) {
-            DiagnosticsView(onAuthChange: { Task { await controller.refreshFollowed() } })
+            DiagnosticsView(onAuthChange: {
+                controller.loginChanged()
+                Task { await controller.refreshFollowed() }
+            })
                 .modifier(HandoffPrompts())
         }
         .onChange(of: controller.player.hasStream) { hasStream in
@@ -531,6 +534,7 @@ struct ContentView: View {
             "followed_live": controller.followedLive.map { $0.map { ["login": $0.login, "viewers": $0.viewers] } } as Any,
             "followed_error": controller.followedError as Any,
             "player": player,
+            "watch_events": controller.watchReporter.debugState,
             "settings": Dictionary(uniqueKeysWithValues: settingKeys.map {
                 ($0, UserDefaults.standard.object(forKey: $0) ?? NSNull())
             }),
@@ -599,6 +603,7 @@ struct DiagnosticsView: View {
     @AppStorage("auto_quality") private var autoQuality = false
     @AppStorage("chat_betterttv") private var betterTTV = true
     @AppStorage(ChatSettings.oledKey) private var oledChat = false
+    @AppStorage(TwitchWatchReporter.settingKey) private var watchEvents = false
     #if DEBUG
     @AppStorage(DebugServer.settingKey) private var debugServer = false
     #endif
@@ -663,10 +668,16 @@ struct DiagnosticsView: View {
                     Label("Log out", systemImage: "rectangle.portrait.and.arrow.right")
                 }
             }
+            if loggedIn {
+                SettingToggle("Count me as watching",
+                              "Tells Twitch you're watching, for channel points, drops and gift subs.",
+                              isOn: $watchEvents)
+            }
         } header: {
             Text("Account")
         } footer: {
-            Text("Enables subscriber quality and fewer ads. Your login stays on-device.")
+            Text("Enables subscriber quality and fewer ads. Your login stays on-device. "
+                 + "\"Count me as watching\" uses an unofficial Twitch API and may stop working.")
         }
     }
 

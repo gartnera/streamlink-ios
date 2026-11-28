@@ -15,6 +15,8 @@ struct SavedStream: Codable, Identifiable, Hashable {
 @MainActor
 final class StreamController: ObservableObject {
     let player = PlayerModel()
+    /// Opt-in Twitch "minute-watched" events for the playing channel.
+    let watchReporter = TwitchWatchReporter()
 
     @Published var urlText: String = ""
     /// Available qualities: `best`, `audio_only`, then concrete qualities best → worst.
@@ -54,6 +56,41 @@ final class StreamController: ObservableObject {
             Task { @MainActor in await self?.reloadCurrent() }
         }
         observeAppLifecycle()
+        // UserDefaults has no per-key notification: react only when the
+        // watch setting itself flips, not to every settings write.
+        watchEnabled = TwitchWatchReporter.enabled
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification,
+                                               object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.defaultsChanged() }
+        }
+    }
+
+    // MARK: - Watch events
+
+    /// The watch setting as last seen, to tell its changes from other writes.
+    private var watchEnabled = false
+
+    private var isPlayingNow: @MainActor () -> Bool {
+        { [weak self] in
+            guard let self else { return false }
+            return player.hasStream && player.player.timeControlStatus == .playing
+        }
+    }
+
+    /// Start watch events for a just-loaded stream (a no-op for the same channel).
+    func startWatchReporter(url: String) {
+        watchReporter.start(url: url, isPlaying: isPlayingNow)
+    }
+
+    private func defaultsChanged() {
+        guard TwitchWatchReporter.enabled != watchEnabled else { return }
+        watchEnabled = TwitchWatchReporter.enabled
+        watchReporter.settingChanged(playingURL: player.hasStream ? playingURL : nil, isPlaying: isPlayingNow)
+    }
+
+    /// A login or logout finished.
+    func loginChanged() {
+        watchReporter.loginChanged(playingURL: player.hasStream ? playingURL : nil, isPlaying: isPlayingNow)
     }
 
     // MARK: - Auto audio-only in background
@@ -160,6 +197,7 @@ final class StreamController: ObservableObject {
                 playingURL = url
                 loadGeneration += 1
                 refreshNowPlayingInfo(url: url, fallbackTitle: title)
+                startWatchReporter(url: url)
                 status = "Playing \(sel.name)"
             } else {
                 status = "Cannot play: no playable streams found for this URL"
@@ -246,6 +284,7 @@ final class StreamController: ObservableObject {
 
     func stop() {
         player.stop()
+        watchReporter.stop()
         playingURL = nil
     }
 
