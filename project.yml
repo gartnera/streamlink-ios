@@ -49,8 +49,9 @@ targetTemplates:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         # The debug server (Debug builds only) listens on the local network on devices.
-        NSLocalNetworkUsageDescription: Lets development tools on your network connect to the debug server.
+        NSLocalNetworkUsageDescription: Finds Streamlink on your other devices (like an Apple TV), to hand streams between them.
         NSBonjourServices:
+          - _slhandoff._tcp
           - _sldebug._tcp
     settings:
       base:
@@ -99,8 +100,9 @@ targets:
           - audio
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-        NSLocalNetworkUsageDescription: Lets development tools on your network connect to the debug server.
+        NSLocalNetworkUsageDescription: Finds Streamlink on your other devices (like an Apple TV), to hand streams between them.
         NSBonjourServices:
+          - _slhandoff._tcp
           - _sldebug._tcp
     settings:
       base:

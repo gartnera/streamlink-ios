@@ -26,7 +26,12 @@ private let log = Logger(subsystem: "com.agartner.streamlink", category: "DebugS
 @MainActor
 final class DebugServer {
     static let shared = DebugServer()
-    static let port: NWEndpoint.Port = 8765
+    /// 8765, or `--debug-port N` (to run two Simulators' apps side by side).
+    static let port: NWEndpoint.Port = {
+        let args = ProcessInfo.processInfo.arguments
+        return args.firstIndex(of: "--debug-port").flatMap { $0 + 1 < args.count ? UInt16(args[$0 + 1]) : nil }
+            .flatMap(NWEndpoint.Port.init(rawValue:)) ?? 8765
+    }()
     static let settingKey = "debug_server"
     static var launchEnabled: Bool { ProcessInfo.processInfo.arguments.contains("--debug-server") }
     static var enabled: Bool { launchEnabled || UserDefaults.standard.bool(forKey: settingKey) }

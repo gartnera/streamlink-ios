@@ -25,6 +25,11 @@ final class StreamController: ObservableObject {
     @Published var pluginName: String?
     @Published var status: String = ""
     @Published var busy = false
+    /// The page URL of the stream last loaded (with `player.hasStream`, what's
+    /// playing). Unlike `urlText`, not changed by an open that fails.
+    @Published var playingURL: String?
+    /// Bumped by each stream load, to tell whether one happened in between.
+    private(set) var loadGeneration = 0
     @Published private(set) var saved: [SavedStream] = []
     /// Followed Twitch channels live now; nil when not logged in (no section).
     @Published private(set) var followedLive: [TwitchFollows.Channel]?
@@ -152,6 +157,8 @@ final class StreamController: ObservableObject {
                             subtitle: pluginName ?? "Streamlink", audioOnly: audioOnly,
                             adaptive: sel.name == "auto", maxResolutionOnCellular: cap,
                             lowLatency: lowLatency)
+                playingURL = url
+                loadGeneration += 1
                 refreshNowPlayingInfo(url: url, fallbackTitle: title)
                 status = "Playing \(sel.name)"
             } else {
@@ -170,6 +177,17 @@ final class StreamController: ObservableObject {
     /// On cellular, `best` is capped to 720p unless the user turned that off
     /// (auto gets the same cap inside AVPlayer; see `play`).
     func open(url: String, quality: String) async {
+        // If this fails while another stream plays, put that stream's state
+        // back: the quality picker and retry act on `urlText` and `qualities`.
+        let previous = player.hasStream
+            ? (urlText, qualities, aliasTargets, selectedQuality, pluginName) : nil
+        let generation = loadGeneration
+        defer {
+            // Nothing new loaded (even if it was the same URL): the old stream plays on.
+            if let previous, player.hasStream, loadGeneration == generation {
+                (urlText, qualities, aliasTargets, selectedQuality, pluginName) = previous
+            }
+        }
         urlText = url
         guard await resolve() else { return }
         var q = quality
@@ -226,14 +244,27 @@ final class StreamController: ObservableObject {
         }
     }
 
-    func stop() { player.stop() }
+    func stop() {
+        player.stop()
+        playingURL = nil
+    }
 
     /// A human-friendly title for Now Playing, derived from the current URL
     /// (e.g. a saved stream's name, else the channel/last path component).
-    var nowPlayingTitle: String {
-        let t = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
+    var nowPlayingTitle: String { title(for: urlText) }
+
+    /// A saved stream's name for `url`, else the channel/last path component.
+    func title(for url: String) -> String {
+        let t = url.trimmingCharacters(in: .whitespacesAndNewlines)
         if let match = saved.first(where: { $0.url == t }) { return match.name }
         return Self.defaultName(for: t)
+    }
+
+    /// The URL of what's on screen: the playing stream, or (with none) the
+    /// one being opened. Not `urlText` alone: a failed open changes that while
+    /// the previous stream keeps playing.
+    var currentURL: String {
+        player.hasStream ? (playingURL ?? urlText) : urlText
     }
 
     /// Twitch channel info for Now Playing, keyed by the stream URL it's for.
@@ -274,7 +305,7 @@ final class StreamController: ObservableObject {
 
     /// Best-effort chat page for the current stream, shown in a webview under
     /// the player. Twitch is wired up; other services fall back to a placeholder.
-    var chatURL: URL? { Self.chatURL(for: urlText) }
+    var chatURL: URL? { Self.chatURL(for: currentURL) }
 
     static func chatURL(for urlString: String) -> URL? {
         guard let u = URL(string: urlString), let host = u.host?.lowercased() else { return nil }

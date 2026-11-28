@@ -46,6 +46,7 @@ enum SmokeTest {
                 controller.player.load(sel, title: controller.nowPlayingTitle,
                                        subtitle: controller.pluginName ?? "Streamlink",
                                        adaptive: sel.name == "auto", lowLatency: lowLatency)
+                controller.playingURL = url
                 controller.refreshNowPlayingInfo(url: url, fallbackTitle: controller.nowPlayingTitle)
                 let pb = await probePlayback(sel)
                 out.merge(pb) { _, new in new }
@@ -67,6 +68,10 @@ enum SmokeTest {
                     out["stalls"] = ev.numberOfStalls
                 }
                 out["label"] = controller.displayName(for: controller.selectedQuality)
+                #if DEBUG
+                // Advertised to other devices for handoff: the stream playing.
+                out["handoff"] = Handoff.shared.debugState()
+                #endif
                 #if DEBUG
                 // The chat page's OLED style (with --debug-server, which hands
                 // the smoke test the chat web view).

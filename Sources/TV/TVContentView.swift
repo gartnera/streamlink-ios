@@ -4,6 +4,7 @@ import SwiftUI
 /// stream covers it full screen; Menu/Back closes the player and stops it.
 struct TVContentView: View {
     @StateObject private var controller = StreamController()
+    @ObservedObject private var handoff = Handoff.shared
     @StateObject private var chatRemote = ChatRemote()
     @State private var showPlayer = false
     @State private var started = false
@@ -13,6 +14,7 @@ struct TVContentView: View {
     var body: some View {
         NavigationStack {
             List {
+                nearbySection
                 addSection
                 savedSection
                 if !controller.status.isEmpty {
@@ -33,8 +35,10 @@ struct TVContentView: View {
                 if controller.busy { ProgressView().controlSize(.large) }
             }
         }
+        .modifier(HandoffPrompts(active: !showPlayer))
         .fullScreenCover(isPresented: $showPlayer, onDismiss: { controller.stop() }) {
             TVPlayerScreen(controller: controller, remote: chatRemote)
+                .modifier(HandoffPrompts())
         }
         .onChange(of: controller.player.hasStream) { _, hasStream in showPlayer = hasStream }
         // Once, in an unstructured task: the player cover can make this view
@@ -42,6 +46,7 @@ struct TVContentView: View {
         .onAppear {
             guard !started else { return }
             started = true
+            handoff.start(controller: controller, open: openHere)
             Task { await SmokeTest.runIfRequested(controller: controller) }
             #if DEBUG
             registerDebugHooks()
@@ -96,6 +101,38 @@ struct TVContentView: View {
         }
     }
 
+    /// Streams playing on other devices (a phone), to continue here.
+    @ViewBuilder
+    private var nearbySection: some View {
+        let nearby = handoff.peers.filter { $0.url != nil }
+        if !nearby.isEmpty {
+            Section("Playing nearby") {
+                ForEach(nearby) { peer in
+                    Button {
+                        Task { await handoff.take(from: peer) }
+                    } label: {
+                        HStack(spacing: 20) {
+                            Image(systemName: peer.symbol)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(peer.title ?? StreamController.defaultName(for: peer.url ?? ""))
+                                Text("On \(peer.name) · play here").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                            if handoff.busyPeer == peer.name { ProgressView() }
+                        }
+                    }
+                    .disabled(handoff.busyPeer != nil)
+                }
+            }
+        }
+    }
+
+    /// Open `url` at the quick quality (pushed from a phone); whether it plays.
+    private func openHere(_ url: String) async -> Bool {
+        await controller.open(url: url, quality: quickQuality)
+        return controller.player.hasStream && controller.playingURL == url
+    }
+
     private func playNew() {
         let url = StreamController.normalizedURL(newURL)
         guard !url.isEmpty else { return }
@@ -113,6 +150,7 @@ struct TVContentView: View {
     private static let debugActions = ["open {url, quality?}", "play {quality}", "stop", "retry",
                                        "setting {key, value}", "save {url, name?}", "unsave {url}",
                                        "chat {command: focus|exit|start|up|down|left|right|select|stop}"]
+        + Handoff.debugActions
 
     private func registerDebugHooks() {
         DebugServer.shared.app = .init(state: debugState, perform: debugAction)
@@ -131,6 +169,7 @@ struct TVContentView: View {
         let p = controller.player
         return [
             "platform": "tvOS", "services": Services.current.name,
+            "handoff": handoff.debugState(),
             "player_shown": showPlayer,
             "idle_timer_disabled": UIApplication.shared.isIdleTimerDisabled,
             "pixel_shift_px": UserDefaults.standard.bool(forKey: PixelShift.settingKey)
@@ -158,6 +197,7 @@ struct TVContentView: View {
             guard let v = args[key] as? String, !v.isEmpty else { throw DebugServer.ActionError("missing \"\(key)\"") }
             return v
         }
+        if try handoff.debugAction(name, args) { return }
         switch name {
         case "open": await controller.open(url: try arg("url"), quality: args["quality"] as? String ?? "best")
         case "play": await controller.play(quality: try arg("quality"))
@@ -253,6 +293,7 @@ struct TVSettingsView: View {
                 }
             }
             #endif
+            PairedDevicesSection()
             Section("About") {
                 LabeledContent("Version", value: appVersion)
             }

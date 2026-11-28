@@ -6,6 +6,7 @@ import SwiftUI
 /// the player.
 struct BrowseView: View {
     @ObservedObject var controller: StreamController
+    @ObservedObject private var handoff = Handoff.shared
     /// Open (url, quality) — parent resolves + plays and expands the player.
     var openStream: (String, String) -> Void
     var showDiagnostics: () -> Void
@@ -47,6 +48,7 @@ struct BrowseView: View {
                     .padding(.bottom, 6)
             }
             List {
+                nearbySection
                 switch shownTab {
                 case .following: followingContent
                 case .saved:
@@ -95,6 +97,55 @@ struct BrowseView: View {
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 8)
+    }
+
+    /// Streams playing on other devices: play here, or show chat and control it.
+    @ViewBuilder
+    private var nearbySection: some View {
+        let nearby = handoff.peers.filter { $0.url != nil && $0.id != handoff.remote?.peer.id }
+        if !nearby.isEmpty {
+            Section("Playing nearby") {
+                ForEach(nearby) { peer in
+                    HStack(spacing: 12) {
+                        Button {
+                            Task { await handoff.take(from: peer) }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: peer.symbol)
+                                    .font(.title3)
+                                    .foregroundStyle(.tint)
+                                    .frame(width: 30)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(peer.title ?? StreamController.defaultName(for: peer.url ?? ""))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Text("On \(peer.name) · tap to play here")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        if handoff.busyPeer == peer.name {
+                            ProgressView()
+                        } else if !controller.player.hasStream {
+                            // Driving it replaces the local player, so not while one plays.
+                            Button {
+                                Task { await handoff.attach(to: peer) }
+                            } label: {
+                                Image(systemName: "bubble.left.and.bubble.right")
+                            }
+                            .accessibilityLabel("Chat and control on \(peer.name)")
+                        }
+                    }
+                    // Two buttons in one row, each with its own tap area.
+                    .buttonStyle(.borderless)
+                    .disabled(handoff.busyPeer != nil)
+                }
+            }
+        }
     }
 
     private var addSection: some View {

@@ -93,7 +93,12 @@ struct LegacyWebChat: ChatProviding {
     static let minimalKey = "tv_chat_minimal"
 
     func chatView(url: URL, betterTTV: Bool) -> AnyView {
-        AnyView(LegacyWebChatView(url: url, betterTTV: betterTTV))
+        // A new web view per page, never one navigated to a new page: UIWebView
+        // can crash garbage-collecting the old page's document (a delegate call
+        // from inside the collector, JSLock::DropAllLocks on the web thread).
+        // Seen on an Apple TV when a handoff switched streams in place;
+        // closing the player, which drops the whole view, never did it.
+        AnyView(LegacyWebChatView(url: url, betterTTV: betterTTV).id(url))
     }
 }
 
